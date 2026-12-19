@@ -1596,9 +1596,19 @@ function route() {
   const hashQuery = new URLSearchParams((location.hash || '').split('?')[1] || '');
   const R: Record<string, any> = { '': pgHome, undefined: pgHome, 'preview-recovery': () => { if (typeof window.__RPL_SHOW_BOOT_RECOVERY__ === 'function') window.__RPL_SHOW_BOOT_RECOVERY__('Превышено время ожидания ответа от сервера.', { preview: true }); }, table: __cliCtx.pgTable, fixtures: __cliCtx.pgFixtures, guide: async (app: any, a: any) => (await ensureGuide() as any).renderGuidePage(app, { e, S, teamName: __cliCtx.teamName, compName, getClubTid: () => __cliCtx.CLUB_TID }, a), tournaments: async (app: any, a: any) => (await ensureCamps() as any).renderPublicTournamentsPage(app, a, { api, act, e, fmtD: __cliCtx.fmtD, teamLogo, teamName: __cliCtx.teamName, toast, getTeams: () => S.st?.teams || [], isAdmin: () => S.me?.role === 'admin' }), match: __cliCtx.pgMatch, draw: __cliCtx.pgDraw, leaders: (app: any, a: any, b: any) => __cliCtx.pgLeaders(app, a, b), transfers: pgTransfers, 'fair-play': (app: any) => __cliCtx.pgLeaders(app, 'fairplay'), predictions: async (app: any) => (await ensureExt() as any).renderPredictionsPage(app), awards: async (app: any) => (await ensureFanAwards() as any).renderFanAwardsPage(app, { api, e, toast, teamLogo, isAdmin: () => S.me?.role === 'admin' }), wrapped: async (app: any) => (await ensureAnalytics() as any).renderWrappedPage(app, { api, e, fmtD: __cliCtx.fmtD, toast, teamLogo, isAdmin: () => S.me?.role === 'admin' }, rawA === 'team' && rawB ? { teamId: decodeURIComponent(rawB), period: hashQuery.get('period') || undefined, year: hashQuery.get('year') || undefined } : rawA === 'tg' && rawB ? { tgId: decodeURIComponent(rawB), period: hashQuery.get('period') || undefined, year: hashQuery.get('year') || undefined } : rawA === 'period' && rawB ? { period: decodeURIComponent(rawB), year: rawC ? decodeURIComponent(rawC) : undefined, teamId: hashQuery.get('team') || undefined } : undefined), tv: async (app: any) => (await ensureMatchTv() as any).renderMatchTvPage(app), national: __cliCtx.pgNational, stadiums: async (app: any, a: any) => (await ensureStadiums() as any).renderStadiumsPage(app, a), 'peoples-rating': (app: any) => __cliCtx.pgLeaders(app, 'peoples'), weather: (app: any, a: any, b: any) => { if (S.me?.role !== 'admin') { location.hash = '#/'; return pgHome(app); } return pgWeather(app); }, regulations: async (app: any) => (await ensureGuide() as any).renderGuidePage(app, { e, S, teamName: __cliCtx.teamName, compName, getClubTid: () => __cliCtx.CLUB_TID }, 'leagues'), club: __cliCtx.pgClub, admin: __cliCtx.pgAdmin, login: pgLogin, team: __cliCtx.pgTeamStats };
   Promise.resolve((R[rawPage] || pgHome)(app, a, b)).catch((x: any) => {
+    const errMsg = x?.message || String(x || 'Сбой отрисовки раздела');
     if (rSeq === ROUTE_SEQ && app && app.isConnected) {
-      app.innerHTML = `<div class="panel warn">${e(x.message)}</div>`;
+      app.innerHTML = `<div class="panel warn">${e(errMsg)}</div>`;
     }
+    try {
+      window.__RPL_STABILITY__?.reportError({
+        type: 'page_crash',
+        code: 'ROUTE_CRASH',
+        page: '#/' + (rawPage || ''),
+        message: errMsg,
+        stack: x?.stack || ''
+      });
+    } catch {}
   }).finally(() => {
     cancelLoader();
   });

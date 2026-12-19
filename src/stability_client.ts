@@ -34,6 +34,8 @@ declare global {
 }
 
 const recentSentMap = new Map<string, number>();
+const sentTimestamps: number[] = [];
+const MAX_REPORTS_PER_MIN = 8;
 let subTab: "incidents" | "backups" | "alerts" = "incidents";
 let filterStatus: "active" | "all" | "resolved" = "active";
 let filterSource: "all" | "auth" | "frontend" | "generation" | "backend" | "database" | "watchdog" = "all";
@@ -63,17 +65,25 @@ function sanitizeClientText(s: any, max = 320): string {
   return String(s ?? "")
     .replace(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/g, "[CODE]")
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
+    .replace(/\b(token|api[_-]?key|secret|password|code)=[^&\s]+/gi, "$1=[REDACTED]")
     .slice(0, max);
 }
 
 function reportError(payload: ClientErrorPayload) {
   try {
     if (!payload || !payload.message) return;
+    const rawMsg = String(payload.message || "");
+    const rawStack = String(payload.stack || "");
+    if (/ResizeObserver loop/i.test(rawMsg)) return;
+    if (/chrome-extension:\/\/|moz-extension:\/\/|safari-extension:\/\//i.test(rawStack)) return;
     const now = Date.now();
-    const fp = `${payload.type}|${payload.code || ""}|${payload.endpoint || ""}|${String(payload.message).slice(0, 60)}`;
+    while (sentTimestamps.length && now - sentTimestamps[0] > 60_000) sentTimestamps.shift();
+    if (sentTimestamps.length >= MAX_REPORTS_PER_MIN) return;
+    const fp = `${payload.type}|${payload.code || ""}|${payload.endpoint || ""}|${rawMsg.slice(0, 60)}`;
     const prev = recentSentMap.get(fp) || 0;
     if (now - prev < 45_000) return;
     recentSentMap.set(fp, now);
+    sentTimestamps.push(now);
     if (recentSentMap.size > 100) {
       for (const [k, t] of recentSentMap) {
         if (now - t > 120_000) recentSentMap.delete(k);
@@ -136,8 +146,11 @@ if (typeof window !== "undefined") {
       return;
     }
     if (ev?.message) {
-      if (/@vite\/client/.test(String(ev.filename || "")) && /WebSocket/i.test(String(ev.message))) return;
-      const srcFile = ev.filename ? String(ev.filename).split("/").pop()?.split("?")[0] : "";
+      const fn = String(ev.filename || "");
+      if (/@vite\/client/.test(fn) && /WebSocket/i.test(String(ev.message))) return;
+      if (/^chrome-extension:|^moz-extension:|^safari-extension:/i.test(fn)) return;
+      if (/^Script error\.?$/i.test(String(ev.message).trim()) && !fn) return;
+      const srcFile = fn ? fn.split("/").pop()?.split("?")[0] : "";
       reportError({
         type: "js_error",
         code: "RUNTIME_JS",
@@ -299,7 +312,7 @@ async function renderAdminStabilityTab(
         <div class="stb-kpi-sub">Очередь: ${genM.queued || 0} · В работе: ${genM.running || 0} · Зависло: <b>${genM.stuckCount || 0}</b> · Fallback: ${genM.fallbacks || 0}</div>
       </div>
       <div class="stb-kpi">
-        <div class="stb-kpi-lbl">Бэкапы и база (${data.pgActive ? "PostgreSQL" : "data/db.json"})</div>
+        <div class="stb-kpi-lbl">Бэкапы и база (${data.pgActive ? "PostgreSQL" : "локальное хранилище"})</div>
         <div class="stb-kpi-val">${allBackups.length}</div>
         <div class="stb-kpi-sub">Последний: ${lastBackup ? fmtTime(lastBackup.createdAt) : "пока нет"} · Watchdog фронта: ${bootM.watchdogs || 0}</div>
       </div>

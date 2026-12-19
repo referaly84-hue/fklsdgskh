@@ -1,6 +1,10 @@
 // Расширенные дымовые проверки API (публичные, негативные 4xx, защита RBAC) и read-only аудит целостности БД.
 import assert from "node:assert/strict";
+import express from "express";
 import type { DiagnosticSuiteDef } from "./types.ts";
+import { withIsolatedServer } from "./types.ts";
+import { DB_INTEGRITY_CHECK_DEFS, runDbIntegrityAudit } from "./db_integrity_check.ts";
+import { createStabilityController } from "../server_stability.ts";
 
 async function fetchRaw(baseUrl: string, path: string, init?: RequestInit) {
   const controller = new AbortController();
@@ -170,124 +174,10 @@ export function buildExtendedApiAndDataSuites(ctx: any): DiagnosticSuiteDef[] {
       title: "Целостность живой базы данных (только чтение)",
       description: "Поиск дубликатов ID, битых счетов, «сиротских» матчей, отрицательных/NaN бюджетов, самоаренд и проблем таблицы ФНЛ.",
       checks: [
-        {
-          name: "Нет дубликатов ID среди клубов (db.teams)",
-          run: () => {
-            const teams = ctx.db?.teams || [];
-            assert.ok(Array.isArray(teams) && teams.length > 0, "Список команд пуст");
-            const ids = teams.map((t: any) => t?.id).filter(Boolean);
-            assert.equal(new Set(ids).size, ids.length, "Обнаружены дубликаты ID клубов");
-          },
-        },
-        {
-          name: "Нет дубликатов ID среди игроков (db.players)",
-          run: () => {
-            const players = ctx.db?.players || [];
-            const ids = players.map((p: any) => p?.id).filter(Boolean);
-            assert.equal(new Set(ids).size, ids.length, "Обнаружены дубликаты ID игроков");
-          },
-        },
-        {
-          name: "Нет дубликатов ID среди матчей (db.fixtures)",
-          run: () => {
-            const fixtures = ctx.db?.fixtures || [];
-            const ids = fixtures.map((f: any) => f?.id).filter(Boolean);
-            assert.equal(new Set(ids).size, ids.length, "Обнаружены дубликаты ID матчей");
-          },
-        },
-        {
-          name: "Нет клубов с NaN или отрицательным бюджетом",
-          run: () => {
-            const bad = (ctx.db?.teams || []).filter(
-              (t: any) => t?.budget !== undefined && (Number.isNaN(Number(t.budget)) || !Number.isFinite(Number(t.budget)) || Number(t.budget) < 0)
-            );
-            assert.equal(bad.length, 0, `Проблемные бюджеты: ${bad.slice(0, 3).map((t: any) => t.name).join(", ")}`);
-          },
-        },
-        {
-          name: "Все завершённые матчи имеют корректный числовой счёт hg/ag >= 0",
-          run: () => {
-            const bad = (ctx.db?.fixtures || []).filter(
-              (f: any) => f?.status === "done" && (typeof f.hg !== "number" || typeof f.ag !== "number" || !Number.isFinite(f.hg) || !Number.isFinite(f.ag) || f.hg < 0 || f.ag < 0)
-            );
-            assert.equal(bad.length, 0, `Матчи с битым счётом: ${bad.slice(0, 3).map((f: any) => f.id).join(", ")}`);
-          },
-        },
-        {
-          name: "Нет «сиротских» матчей со ссылкой на несуществующие клубы",
-          run: () => {
-            const teamIds = new Set((ctx.db?.teams || []).map((t: any) => t?.id));
-            const bad = (ctx.db?.fixtures || []).filter(
-              (f: any) =>
-                f &&
-                ((f.home && !teamIds.has(f.home) && !String(f.home).startsWith("nt_")) ||
-                  (f.away && !teamIds.has(f.away) && !String(f.away).startsWith("nt_")))
-            );
-            assert.equal(bad.length, 0, `Найдены матчи с неизвестным клубом: ${bad.slice(0, 3).map((f: any) => f.id).join(", ")}`);
-          },
-        },
-        {
-          name: "Нет дубликатов игроков в заявках клубов (db.squads)",
-          run: () => {
-            const dups: string[] = [];
-            for (const [tid, list] of Object.entries(ctx.db?.squads || {}) as any[]) {
-              if (Array.isArray(list) && new Set(list).size !== list.length) dups.push(tid);
-            }
-            assert.equal(dups.length, 0, `Дубликаты в заявках: ${dups.slice(0, 5).join(", ")}`);
-          },
-        },
-        {
-          name: "Нет дубликатов игроков в сохранённых составах (db.lineups)",
-          run: () => {
-            const dups: string[] = [];
-            for (const [key, lu] of Object.entries(ctx.db?.lineups || {}) as any[]) {
-              const all = [
-                ...(Array.isArray(lu?.starters) ? lu.starters : []),
-                ...(Array.isArray(lu?.bench) ? lu.bench : []),
-              ];
-              if (new Set(all).size !== all.length) dups.push(key);
-            }
-            assert.equal(dups.length, 0, `Дубликаты в составах: ${dups.slice(0, 5).join(", ")}`);
-          },
-        },
-        {
-          name: "Нет игроков в аренде у самого себя (loanFrom === teamId)",
-          run: () => {
-            const bad = (ctx.db?.players || []).filter((p: any) => p?.loanFrom && p.loanFrom === p.teamId);
-            assert.equal(bad.length, 0, `Самоаренды: ${bad.slice(0, 3).map((p: any) => p.name).join(", ")}`);
-          },
-        },
-        {
-          name: "Все клубы и игроки имеют непустые id и name",
-          run: () => {
-            const badTeams = (ctx.db?.teams || []).filter((t: any) => !t?.id || !String(t?.name || "").trim());
-            const badPlayers = (ctx.db?.players || []).filter((p: any) => !p?.id || !String(p?.name || "").trim());
-            assert.equal(badTeams.length, 0, `Клубы без id/name: ${badTeams.length}`);
-            assert.equal(badPlayers.length, 0, `Игроки без id/name: ${badPlayers.length}`);
-          },
-        },
-        {
-          name: "Таблица ФНЛ: корректность И/В/Н/П/О и сортировки",
-          run: () => {
-            const seasons = ctx.getAvailableSeasons();
-            const rows = ctx.getTableForSeason("fnl", seasons[0] || "2026/27");
-            assert.ok(Array.isArray(rows) && rows.length > 0, "Таблица ФНЛ пуста");
-            for (let i = 0; i < rows.length; i++) {
-              const r: any = rows[i];
-              assert.equal(r.p, r.w + r.d + r.l, `Несовпадение игр у ${r.name}`);
-              assert.equal(r.pts, r.w * 3 + r.d, `Несовпадение очков у ${r.name}`);
-              if (i > 0) {
-                const prev: any = rows[i - 1];
-                assert.ok(
-                  prev.pts > r.pts ||
-                    (prev.pts === r.pts && prev.gf - prev.ga > r.gf - r.ga) ||
-                    (prev.pts === r.pts && prev.gf - prev.ga === r.gf - r.ga && prev.gf >= r.gf),
-                  `Нарушен порядок ФНЛ: ${prev.name} и ${r.name}`
-                );
-              }
-            }
-          },
-        },
+        ...DB_INTEGRITY_CHECK_DEFS.map((def) => ({
+          name: def.name,
+          run: () => def.run(ctx),
+        })),
         {
           name: "Компактный API /api/fixtures?compact=1&includeCommentator=1 отдаёт нужные поля без мусора",
           run: async (baseUrl: string) => {
@@ -296,6 +186,210 @@ export function buildExtendedApiAndDataSuites(ctx: any): DiagnosticSuiteDef[] {
             assert.ok(Array.isArray(json) && json.length > 0, "Список матчей пуст");
             const sample = json[0];
             assert.ok(sample.id && sample.home && sample.away && sample.status);
+          },
+        },
+      ],
+    },
+    {
+      id: "monitoring_health",
+      title: "Мониторинг, /api/health и перехват ошибок",
+      description: "Внешний health-check без утечки секретов, приём падений вкладок (page_crash) с фильтром шума и работа автопроверки целостности БД.",
+      checks: [
+        {
+          name: "GET /api/health → 200 JSON, ready: true, без секретов и путей к db.json",
+          run: async (baseUrl: string) => {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 8000);
+            try {
+              const res = await fetch(`${baseUrl}/api/health`, { signal: controller.signal });
+              assert.equal(res.status, 200, `Ожидался статус 200, получен ${res.status}`);
+              assert.equal(res.headers.get("cache-control"), "no-store", "Ожидался Cache-Control: no-store");
+              const text = await res.text();
+              const json = JSON.parse(text);
+              assert.equal(json.ok, true);
+              assert.equal(json.status, "ok");
+              assert.equal(json.ready, true);
+              assert.ok(json.storage === "postgres" || json.storage === "memory", `Неожиданный storage: ${json.storage}`);
+              assert.ok(typeof json.uptimeSec === "number" && json.uptimeSec >= 0);
+              assert.ok(!/db\.json|secret|token|password|api[_-]?key|postgres:\/\//i.test(text), "Утечка лишних данных в /api/health");
+            } finally {
+              clearTimeout(timer);
+            }
+          },
+        },
+        {
+          name: "GET /api/health на деградированной/пустой БД возвращает 503 (ok: false)",
+          run: async () => {
+            const isoApp = express();
+            isoApp.use(express.json());
+            const ctrl = createStabilityController({
+              app: isoApp,
+              getDb: () => ({ teams: [] }),
+              setDb: () => {},
+              save: () => {},
+              saveNow: () => {},
+              S: () => "2026/27",
+              admin: (_req, res) => res.status(403).end(),
+              fail: (res, msg, code = 400) => res.status(code).json({ error: msg }),
+              uid: () => "u1",
+              esc: (s) => String(s ?? ""),
+              tn: (id) => id,
+              compName: (id) => id,
+              roundLabel: () => "",
+              getDataDir: () => "/tmp/__unused_diag_stability__",
+              getDbFile: () => "",
+              getMatchesDir: () => "",
+              getCodeReg: () => ({}),
+              setCodeReg: () => {},
+              saveCodeRegistry: () => {},
+              getPgActive: () => true,
+              pgQuery: async () => ({ rows: [] }),
+              pgImportAll: async () => ({}),
+              invalidateAgg: () => {},
+              clearMatchCaches: () => {},
+              getRunningCount: () => 0,
+              getQueueLength: () => 0,
+              areAllProvidersAuthBlocked: () => false,
+              getTgToken: () => "",
+              getTgChat: () => "",
+              sendTelegramDirectMessage: async () => ({ ok: true }),
+              buildTelegramRecipientsList: () => [],
+              readSecretsFile: () => ({}),
+              saveSecretsFile: () => true,
+              getAppVersion: () => "test",
+              getSiteUrl: () => "",
+              disableDiskIO: true,
+            });
+            ctrl.registerRoutes(isoApp);
+            await withIsolatedServer(isoApp, async (isoUrl) => {
+              const { status, json } = await fetchRaw(isoUrl, "/api/health");
+              assert.equal(status, 503);
+              assert.equal(json?.ok, false);
+              assert.equal(json?.ready, false);
+              assert.equal(json?.storage, "postgres");
+            });
+          },
+        },
+        {
+          name: "POST /api/client-error (page_crash) шлёт алерт в Telegram и маскирует секреты",
+          run: async () => {
+            const sent: Array<{ chatId: string; text: string }> = [];
+            const isoApp = express();
+            isoApp.use(express.json());
+            const ctrl = createStabilityController({
+              app: isoApp,
+              getDb: () => ({
+                teams: [{ id: "t1", name: "Клуб" }],
+                settings: { stability: { alertsEnabled: true, alertChatIds: "123456", minSeverity: "error", cooldownSec: 300 } },
+              }),
+              setDb: () => {},
+              save: () => {},
+              saveNow: () => {},
+              S: () => "2026/27",
+              admin: (_req, res) => res.status(403).end(),
+              fail: (res, msg, code = 400) => res.status(code).json({ error: msg }),
+              uid: () => "u_diag_1",
+              esc: (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+              tn: (id) => id,
+              compName: (id) => id,
+              roundLabel: () => "",
+              getDataDir: () => "/tmp/__unused_diag_stability__",
+              getDbFile: () => "",
+              getMatchesDir: () => "",
+              getCodeReg: () => ({}),
+              setCodeReg: () => {},
+              saveCodeRegistry: () => {},
+              getPgActive: () => true,
+              pgQuery: async () => ({ rows: [] }),
+              pgImportAll: async () => ({}),
+              invalidateAgg: () => {},
+              clearMatchCaches: () => {},
+              getRunningCount: () => 0,
+              getQueueLength: () => 0,
+              areAllProvidersAuthBlocked: () => false,
+              getTgToken: () => "bot_tok_test",
+              getTgChat: () => "",
+              sendTelegramDirectMessage: async (_tok, chatId, text) => {
+                sent.push({ chatId, text });
+                return { ok: true };
+              },
+              buildTelegramRecipientsList: () => [],
+              readSecretsFile: () => ({}),
+              saveSecretsFile: () => true,
+              getAppVersion: () => "test",
+              getSiteUrl: () => "",
+              disableDiskIO: true,
+            });
+            ctrl.registerRoutes(isoApp);
+            await withIsolatedServer(isoApp, async (isoUrl) => {
+              const { status, json } = await fetchRaw(isoUrl, "/api/client-error", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  type: "page_crash",
+                  code: "ROUTE_CRASH",
+                  page: "#/table",
+                  message: "boom token=SUPERSECRET999",
+                }),
+              });
+              assert.equal(status, 200);
+              assert.equal(json?.ok, 1);
+              // Дадим микротаскам alertQueue доотправить сообщение
+              await new Promise((r) => setTimeout(r, 30));
+              assert.equal(sent.length, 1, `Ожидалась 1 отправка в TG, было ${sent.length}`);
+              assert.equal(sent[0].chatId, "123456");
+              assert.ok(sent[0].text.includes("вкладки/раздела"), "Заголовок page_crash отсутствует в TG-алерте");
+              assert.ok(!sent[0].text.includes("SUPERSECRET999"), "Секрет не замаскирован в TG-алерте!");
+
+              // Шум ResizeObserver должен игнорироваться и НЕ слать второй алерт
+              const noise = await fetchRaw(isoUrl, "/api/client-error", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  type: "js_error",
+                  message: "ResizeObserver loop limit exceeded",
+                }),
+              });
+              assert.equal(noise.json?.ignored, true);
+              await new Promise((r) => setTimeout(r, 20));
+              assert.equal(sent.length, 1, "Шум ResizeObserver не должен отправлять алерт в TG");
+            });
+          },
+        },
+        {
+          name: "runDbIntegrityAudit ловит битый бюджет, дубликат ID и самоаренду на изолированной БД",
+          run: () => {
+            const cleanRes = runDbIntegrityAudit({
+              db: {
+                teams: [{ id: "t1", name: "Клуб А", budget: 1000 }],
+                players: [{ id: "p1", name: "Игрок 1", teamId: "t1" }],
+                fixtures: [{ id: "f1", home: "t1", away: "nt_ru", status: "done", hg: 2, ag: 1 }],
+                squads: { t1: ["p1"] },
+                lineups: { t1: { starters: ["p1"], bench: [] } },
+              },
+            });
+            assert.equal(cleanRes.ok, true, `Чистая БД не должна давать ошибок: ${cleanRes.summary}`);
+
+            const brokenRes = runDbIntegrityAudit({
+              db: {
+                teams: [
+                  { id: "t1", name: "Клуб А", budget: -50 },
+                  { id: "t1", name: "Дубль", budget: NaN },
+                ],
+                players: [{ id: "p1", name: "Игрок 1", teamId: "t1", loanFrom: "t1" }],
+                fixtures: [{ id: "f1", home: "t1", away: "missing_club", status: "done", hg: -1, ag: 0 }],
+                squads: { t1: ["p1", "p1"] },
+                lineups: {},
+              },
+            });
+            assert.equal(brokenRes.ok, false);
+            const ids = new Set(brokenRes.issues.map((x) => x.id));
+            assert.ok(ids.has("teams_dup_ids"));
+            assert.ok(ids.has("team_bad_budgets"));
+            assert.ok(ids.has("fixture_bad_scores"));
+            assert.ok(ids.has("orphan_fixtures"));
+            assert.ok(ids.has("squad_dup_players"));
+            assert.ok(ids.has("self_loans"));
           },
         },
       ],

@@ -8,4 +8,6 @@ coverage/
 !.env.example
 secrets.json
 data/secrets.json
+data/db.json
+data/db.json.tmp
 server.js

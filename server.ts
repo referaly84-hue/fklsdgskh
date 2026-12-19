@@ -232,6 +232,7 @@ import { registerTransfersModule } from "./server_transfers.ts";
 import { registerClubOpsModule } from "./server_club_ops.ts";
 import { registerAdminCoreModule } from "./server_admin_core.ts";
 import { registerDiagnosticsRoutes } from "./server_diagnostics.ts";
+import { runDbIntegrityAudit } from "./server_diagnostics/db_integrity_check.ts";
 import { registerCoreConfigModule } from "./server_core_config.ts";
 import { registerInterviewsAwardsModule } from "./server_interviews_awards.ts";
 import { registerWeatherScoutsModule } from "./server_weather_scouts.ts";
@@ -1054,6 +1055,34 @@ function checkPreMatchTgAlertsTick() {
   }
 }
 
+const DB_INTEGRITY_INITIAL_DELAY_MS = 60 * 1000;
+const DB_INTEGRITY_INTERVAL_MS = 30 * 60 * 1000;
+
+function runPeriodicDbIntegrityWatchdog() {
+  try {
+    if (!db || db._wipedEmpty || !Array.isArray(db.teams) || db.teams.length === 0) return;
+    const res = runDbIntegrityAudit(__srvCtx);
+    if (res.ok) return;
+    const fpKey = res.issues.map((x) => x.id).sort().join(",").slice(0, 120) || "unknown";
+    stabilityCtrl?.recordIncident({
+      severity: "critical",
+      source: "database",
+      category: "integrity_audit",
+      title: `Нарушена целостность базы данных (${res.issues.length})`,
+      message: res.summary,
+      fingerprint: `db_integrity:${fpKey}`,
+      details: {
+        checksRun: res.checksRun,
+        issueCount: res.issues.length,
+        issues: res.issues.slice(0, 8),
+        storage: __srvCtx.pgActive ? "postgres" : "memory",
+      },
+    });
+  } catch (e: any) {
+    console.error("db integrity watchdog:", e?.message || e);
+  }
+}
+
 let _workersRunning = false;
 const _workerTimeouts = new Set<ReturnType<typeof setTimeout>>();
 const _workerIntervals = new Set<ReturnType<typeof setInterval>>();
@@ -1111,6 +1140,8 @@ async function startBackgroundWorkers() {
   scheduleWorkerInterval(__srvCtx.checkMidnightScheduleTick, 2e4);
   scheduleWorkerTimeout(checkPreMatchTgAlertsTick, 6e3);
   scheduleWorkerInterval(checkPreMatchTgAlertsTick, PREMATCH_ALERT_CHECK_INTERVAL_MS);
+  scheduleWorkerTimeout(runPeriodicDbIntegrityWatchdog, DB_INTEGRITY_INITIAL_DELAY_MS);
+  scheduleWorkerInterval(runPeriodicDbIntegrityWatchdog, DB_INTEGRITY_INTERVAL_MS);
 
   stabilityCtrl?.startWatchdog();
   startCampsInviteSweep(getCampsCtx());

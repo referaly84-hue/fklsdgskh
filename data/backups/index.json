@@ -1,5 +1,27 @@
 [
   {
+    "id": "bak_2026-12-19T09-56-02_pre_tour_da82ad",
+    "createdAt": 1797674162975,
+    "appVersion": "0.0.0",
+    "season": "2026/27",
+    "triggerType": "pre_tour",
+    "reason": "Перед туром: undefined · 7-й тур",
+    "dedupKey": "tour:2026/27:fnl:7",
+    "sizeBytes": 912303,
+    "compressed": true,
+    "includesMatches": false,
+    "counts": {
+      "teams": 134,
+      "players": 104,
+      "fixtures": 1759,
+      "doneFixtures": 10,
+      "matchesCount": 0
+    },
+    "filename": "bak_2026-12-19T09-56-02_pre_tour_da82ad.json.gz",
+    "storedOnDisk": true,
+    "storedInPg": false
+  },
+  {
     "id": "bak_2026-12-16T21-56-01_pre_tour_67f338",
     "createdAt": 1797458161232,
     "appVersion": "0.0.0",

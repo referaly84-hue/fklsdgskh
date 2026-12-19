@@ -110,6 +110,7 @@ export interface StabilityContext {
   getAppVersion: () => string;
   getSiteUrl: () => string;
   reclaimStaleMatches?: (now?: number) => number;
+  disableDiskIO?: boolean;
 }
 
 const DEFAULT_STABILITY_SETTINGS: StabilitySettings = {
@@ -291,6 +292,7 @@ export function createStabilityController(ctx: StabilityContext) {
   }
 
   function loadDiskIncidents() {
+    if (ctx.disableDiskIO) return;
     try {
       if (!fs.existsSync(incidentsFile)) return;
       const parsed = JSON.parse(fs.readFileSync(incidentsFile, "utf8"));
@@ -302,7 +304,7 @@ export function createStabilityController(ctx: StabilityContext) {
 
   let diskIncidentsTimer: ReturnType<typeof setTimeout> | null = null;
   function saveDiskIncidentsSoon() {
-    if (process.env.NODE_ENV === "test") return;
+    if (ctx.disableDiskIO || process.env.NODE_ENV === "test") return;
     if (diskIncidentsTimer) return;
     diskIncidentsTimer = setTimeout(() => {
       diskIncidentsTimer = null;
@@ -316,6 +318,7 @@ export function createStabilityController(ctx: StabilityContext) {
   }
 
   function loadDiskBackupsIndex() {
+    if (ctx.disableDiskIO) return;
     try {
       if (!fs.existsSync(backupsIndexFile)) return;
       const parsed = JSON.parse(fs.readFileSync(backupsIndexFile, "utf8"));
@@ -326,7 +329,7 @@ export function createStabilityController(ctx: StabilityContext) {
   }
 
   function saveDiskBackupsIndex() {
-    if (process.env.NODE_ENV === "test") return;
+    if (ctx.disableDiskIO || process.env.NODE_ENV === "test") return;
     try {
       fs.mkdirSync(backupsDir, { recursive: true });
       fs.writeFileSync(backupsIndexFile + ".tmp", JSON.stringify(backupsIndex, null, 2));
@@ -686,7 +689,7 @@ export function createStabilityController(ctx: StabilityContext) {
 
   function requestMonitorMiddleware(req: Request, res: Response, next: NextFunction) {
     if (!req.path.startsWith("/api/")) return next();
-    if (req.path.startsWith("/api/live/") || req.path === "/api/client-error" || req.path === "/api/presence/ping") {
+    if (req.path.startsWith("/api/live/") || req.path === "/api/client-error" || req.path === "/api/presence/ping" || req.path === "/api/health") {
       return next();
     }
     const start = Date.now();
@@ -1263,6 +1266,23 @@ export function createStabilityController(ctx: StabilityContext) {
 
   // ─── Express Routes ───────────────────────────────────────────────────────────
   function registerRoutes(app: Express) {
+    // Лёгкий публичный health-check для внешнего мониторинга доступности (UptimeRobot, Better Stack и др.)
+    app.get("/api/health", (_req: Request, res: Response) => {
+      res.setHeader("Cache-Control", "no-store");
+      const db = ctx.getDb();
+      const dbReady = Boolean(db && !db._wipedEmpty && Array.isArray(db.teams) && db.teams.length > 0);
+      const pgActive = ctx.getPgActive();
+      res.status(dbReady ? 200 : 503).json({
+        ok: dbReady,
+        status: dbReady ? "ok" : "degraded",
+        ready: dbReady,
+        storage: pgActive ? "postgres" : "memory",
+        uptimeSec: Math.round(process.uptime()),
+        version: ctx.getAppVersion(),
+        timestamp: new Date().toISOString(),
+      });
+    });
+
     // Приём ошибок и зависаний с фронта (в том числе sendBeacon text/plain)
     app.post("/api/client-error", (req: any, res: Response) => {
       try {
@@ -1302,8 +1322,15 @@ export function createStabilityController(ctx: StabilityContext) {
         const page = redactSensitiveText(body.page || body.hash || "", 80);
         const ms = Number.isFinite(Number(body.ms)) ? Math.max(0, Math.round(Number(body.ms))) : 0;
 
-        // Пропускаем одиночный офлайн пользователя, чтобы не засорять алерты проблемами мобильной сети игрока
+        // Пропускаем одиночный офлайн пользователя и шум от расширений/ResizeObserver, чтобы не засорять алерты
         const isOffline = code === "OFFLINE" || rawType === "offline";
+        const rawStack = String(body.stack || "");
+        const isBenignNoise =
+          /ResizeObserver loop/i.test(msg) ||
+          /chrome-extension:\/\/|moz-extension:\/\/|safari-extension:\/\//i.test(rawStack);
+        if (isBenignNoise) {
+          return res.json({ ok: 1, ignored: true });
+        }
         let source: IncidentSource = "frontend";
         let severity: IncidentSeverity = "error";
         let title = "Ошибка на клиенте";
@@ -1344,6 +1371,10 @@ export function createStabilityController(ctx: StabilityContext) {
           source = endpoint.includes("/login") || endpoint.includes("/auth/") ? "auth" : "frontend";
           severity = "error";
           title = `Сбой ответа сервера (${code || rawType}) на ${endpoint || "/api"}`;
+        } else if (rawType === "page_crash") {
+          metrics.boot.jsErrors++;
+          severity = isOffline ? "warn" : "error";
+          title = `Сбой открытия вкладки/раздела${page ? ` (${page})` : ""}`;
         } else {
           metrics.boot.jsErrors++;
           severity = isOffline ? "warn" : "error";
@@ -1514,7 +1545,7 @@ export function createStabilityController(ctx: StabilityContext) {
       const msg = [
         `🛡️ <b>Вирт РПЛ · Тест мониторинга стабильности</b>`,
         `Уведомления о зависаниях входа, ошибках на фронте/бэке и сбоях генерации матчей работают исправно.`,
-        `Версия: <code>${ctx.esc(ctx.getAppVersion())}</code> · БД: <b>${ctx.getPgActive() ? "PostgreSQL" : "data/db.json"}</b>`,
+        `Версия: <code>${ctx.esc(ctx.getAppVersion())}</code> · БД: <b>${ctx.getPgActive() ? "PostgreSQL" : "локальное хранилище"}</b>`,
       ].join("\n");
       const results: any[] = [];
       for (const cid of chatIds) {
