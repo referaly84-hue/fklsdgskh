@@ -624,7 +624,15 @@ registerTmUtilsModule(serverCtx);
 // Express app, middleware & auth helpers
 var app = express();
 
+app.disable("x-powered-by");
 app.set("trust proxy", true);
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
 
 app.use(compression({
   threshold: 1024,
@@ -664,6 +672,59 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
+const _authFailMap = new Map<string, { count: number; resetAt: number }>();
+const AUTH_FAIL_WINDOW_MS = 5 * 60 * 1000;
+const AUTH_FAIL_MAX = 15;
+
+function getClientIp(req: any): string {
+  return String(req?.ip || req?.headers?.["x-forwarded-for"] || "unknown").split(",")[0].trim().slice(0, 64) || "unknown";
+}
+
+function isAuthRateLimited(req: any): boolean {
+  const now = Date.now();
+  const rec = _authFailMap.get(getClientIp(req));
+  if (!rec) return false;
+  if (now > rec.resetAt) {
+    _authFailMap.delete(getClientIp(req));
+    return false;
+  }
+  return rec.count >= AUTH_FAIL_MAX;
+}
+
+function recordAuthFailure(req: any) {
+  const now = Date.now();
+  const ip = getClientIp(req);
+  const rec = _authFailMap.get(ip);
+  if (!rec || now > rec.resetAt) {
+    _authFailMap.set(ip, { count: 1, resetAt: now + AUTH_FAIL_WINDOW_MS });
+  } else {
+    rec.count++;
+  }
+  if (_authFailMap.size > 5000) {
+    for (const [k, v] of _authFailMap) {
+      if (now > v.resetAt) _authFailMap.delete(k);
+    }
+  }
+}
+
+function clearAuthFailures(req: any) {
+  _authFailMap.delete(getClientIp(req));
+}
+
+function safeCodeEquals(a: any, b: any): boolean {
+  const sa = String(a || "");
+  const sb = String(b || "");
+  if (!sa || !sb) return false;
+  const da = crypto3.createHash("sha256").update(sa).digest();
+  const dbHash = crypto3.createHash("sha256").update(sb).digest();
+  return crypto3.timingSafeEqual(da, dbHash);
+}
+
+(serverCtx as any).isAuthRateLimited = isAuthRateLimited;
+(serverCtx as any).recordAuthFailure = recordAuthFailure;
+(serverCtx as any).clearAuthFailures = clearAuthFailures;
+(serverCtx as any).safeCodeEquals = safeCodeEquals;
+
 app.use((req, res, next) => {
   if (req.path === "/api/login" || req.path === "/api/logout") {
     req.me = null;
@@ -672,24 +733,30 @@ app.use((req, res, next) => {
   const token = String(req.headers["x-token"] || (req.path.startsWith("/api/live/") ? req.query?.token : "") || "").trim();
   const rawCode = req.headers["x-code"] || "";
   let session = token ? db.sessions[token] : null;
-  if (rawCode) {
+  if (rawCode && !isAuthRateLimited(req)) {
     const c = __srvCtx.codeKey(rawCode);
     if (c) {
       __srvCtx.syncSecretsFromDisk();
       __srvCtx.ensureTeamCodes();
       let fromCode = null;
-      if (c === __srvCtx.codeKey(process.env.ADMIN_CODE || __srvCtx.HARDCODED.adminCode || db.settings.adminCode || __srvCtx.codeReg.admin)) {
+      const adminKey = __srvCtx.codeKey(process.env.ADMIN_CODE || __srvCtx.HARDCODED.adminCode || db.settings.adminCode || __srvCtx.codeReg.admin);
+      if (safeCodeEquals(c, adminKey)) {
         fromCode = { role: "admin" };
       } else {
-        const t = db.teams.find((t2) => t2.code && __srvCtx.codeKey(t2.code) === c);
+        const t = db.teams.find((t2) => t2.code && safeCodeEquals(__srvCtx.codeKey(t2.code), c));
         if (t) fromCode = { role: "club", teamId: t.id, teamName: t.name, code: t.code };
       }
-      if (fromCode && (!session || session.role !== fromCode.role || session.teamId !== fromCode.teamId)) {
-        session = fromCode;
-        if (token) {
-          db.sessions[token] = { ...session, at: Date.now() };
-          __srvCtx.pgSaveSession(token, db.sessions[token]);
+      if (fromCode) {
+        clearAuthFailures(req);
+        if (!session || session.role !== fromCode.role || session.teamId !== fromCode.teamId) {
+          session = fromCode;
+          if (token) {
+            db.sessions[token] = { ...session, at: Date.now() };
+            __srvCtx.pgSaveSession(token, db.sessions[token]);
+          }
         }
+      } else {
+        recordAuthFailure(req);
       }
     }
   }
@@ -1910,9 +1977,9 @@ async function startServer(opts?: { startWorkers?: boolean }) {
   }
   const httpServer = app.listen(PORT, "0.0.0.0", () => {
     console.log(`\u0412\u0438\u0440\u0442 \u0420\u041F\u041B \u0437\u0430\u043F\u0443\u0449\u0435\u043D: http://localhost:${PORT}`);
-    console.log(`\u041A\u043E\u0434 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0430: ${process.env.ADMIN_CODE || db.settings.adminCode}`);
+    console.log(`Код администратора: ${process.env.ADMIN_CODE ? "[настроен через ADMIN_CODE]" : "[задан в хранилище настроек]"}`);
     const secSt = __srvCtx.getSecretsStatus();
-    console.log(`[Secrets] ${secSt.location}: ${!secSt.exists ? "файл не найден (проверены ./secrets.json, data/secrets.json, /etc/secrets/secrets.json, env SECRETS_JSON)" : secSt.parseError ? "ошибка JSON (" + secSt.parseError + ")" : secSt.empty ? "файл найден, но поля пустые" : "загружен"} | БД: ${__srvCtx.pgActive ? "PostgreSQL" : __srvCtx.HARDCODED.databaseUrl ? "PostgreSQL (недоступен)" : "data/db.json"}`);
+    console.log(`[Secrets] ${secSt.location}: ${!secSt.exists ? "файл не найден (проверены ./secrets.json, data/secrets.json, /etc/secrets/secrets.json, env SECRETS_JSON)" : secSt.parseError ? "ошибка JSON (" + secSt.parseError + ")" : secSt.empty ? "файл найден, но поля пустые" : "загружен"} | БД: ${__srvCtx.pgActive ? "PostgreSQL" : __srvCtx.HARDCODED.databaseUrl ? "PostgreSQL (недоступен)" : "локальное хранилище"}`);
     const activeProvs = __srvCtx.provList();
     if (!activeProvs.length) {
       console.log("Ключей нейросети нет — генерация матчей заблокирована (требуется ИИ-ключ). Добавьте ключ в настройках админки или через переменные окружения.");

@@ -1738,7 +1738,15 @@ export function verifyAndParseTelegramAuth(
         const dataCheckString = entries.join('\n');
         const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
         const calcHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
-        if (calcHash === hash) {
+        const providedHash = String(hash).trim().toLowerCase();
+        const authDateSec = Number(params.get('auth_date') || 0);
+        const freshEnough = !authDateSec || (Number.isFinite(authDateSec) && Math.abs(Date.now() / 1000 - authDateSec) <= 86400);
+        if (
+          freshEnough &&
+          providedHash.length === calcHash.length &&
+          /^[a-f0-9]+$/.test(providedHash) &&
+          crypto.timingSafeEqual(Buffer.from(providedHash, 'hex'), Buffer.from(calcHash, 'hex'))
+        ) {
           verified = true;
         }
       }

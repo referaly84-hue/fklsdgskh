@@ -987,14 +987,17 @@ export function registerAdsCoreRoutes(app: Express, ctx: AdServerContext) {
     }
     const tgKey = `tg_${parsed.tgId}`;
     db.telegramUsers ||= {};
-    db.telegramUsers[tgKey] = {
-      tgId: parsed.tgId,
-      displayName: parsed.displayName,
-      username: parsed.username,
-      photoUrl: parsed.photoUrl,
-      verified: parsed.verified,
-      updatedAt: new Date().toISOString(),
-    };
+    const existingTgUser = db.telegramUsers[tgKey];
+    if (!existingTgUser || !existingTgUser.verified || parsed.verified) {
+      db.telegramUsers[tgKey] = {
+        tgId: parsed.tgId,
+        displayName: parsed.displayName,
+        username: parsed.username,
+        photoUrl: parsed.photoUrl,
+        verified: parsed.verified,
+        updatedAt: new Date().toISOString(),
+      };
+    }
 
     // Determine club link before creating any duplicate spectator profile
     db.telegramClubLinks ||= {};

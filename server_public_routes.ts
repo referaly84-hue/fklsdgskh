@@ -791,7 +791,7 @@ __srvCtx.app.get("/api/awards/round", async (req, res) => {
     if (m) matchesMap[f.id] = m;
   }
   const teamsMap = Object.fromEntries(__srvCtx.db.teams.map((t) => [t.id, __srvCtx.pubTeam(t, isAdmin)]));
-  const forceRefresh = req.query.refresh === "1";
+  const forceRefresh = isAdmin && req.query.refresh === "1";
   const teamOfRound = await __srvCtx.ensureRoundAwardsWithAI(requestedRound, comp, compFx, matchesMap, teamsMap, { force: forceRefresh });
   const torStats = await __srvCtx.getTeamOfRoundStatsForComp(comp);
   if (Array.isArray(teamOfRound?.starters)) {
@@ -821,7 +821,7 @@ __srvCtx.app.get("/api/awards/round", async (req, res) => {
   }
 });
 
-__srvCtx.app.post("/api/awards/round/ai", async (req, res) => {
+__srvCtx.app.post("/api/awards/round/ai", __srvCtx.admin, async (req, res) => {
   try {
   const isAdmin = req.me?.role === "admin";
   const comp = String(req.body?.comp || "rpl");
@@ -888,7 +888,7 @@ __srvCtx.app.get("/api/awards/month", async (req, res) => {
     if (m) matchesMap[f.id] = m;
   }
   const teamsMap = Object.fromEntries(__srvCtx.db.teams.map((t) => [t.id, __srvCtx.pubTeam(t, isAdmin)]));
-  const forceRefresh = req.query.refresh === "1";
+  const forceRefresh = isAdmin && req.query.refresh === "1";
   const teamOfMonth = await __srvCtx.ensureMonthAwardsWithAI(requestedMonth, comp, compFx, matchesMap, teamsMap, false, { force: forceRefresh });
   res.json({
     comp,
@@ -902,7 +902,7 @@ __srvCtx.app.get("/api/awards/month", async (req, res) => {
   }
 });
 
-__srvCtx.app.post("/api/awards/month/ai", async (req, res) => {
+__srvCtx.app.post("/api/awards/month/ai", __srvCtx.admin, async (req, res) => {
   try {
   const isAdmin = req.me?.role === "admin";
   const comp = String(req.body?.comp || "rpl");
@@ -963,7 +963,7 @@ __srvCtx.app.get("/api/awards/season", async (req, res) => {
   const teamsMap = Object.fromEntries(__srvCtx.db.teams.map((t) => [t.id, __srvCtx.pubTeam(t, isAdmin)]));
   const allMonths = [...new Set(compDoneFx.map((f) => String(f.date || "").slice(0, 7)).filter(Boolean))].sort();
   const latestMonth = allMonths[allMonths.length - 1] || "2026-07";
-  const forceRefresh = req.query.refresh === "1";
+  const forceRefresh = isAdmin && req.query.refresh === "1";
   const teamOfSeason = await __srvCtx.ensureMonthAwardsWithAI(latestMonth, comp, compDoneFx, matchesMap, teamsMap, true, { force: forceRefresh });
   const mvpFromTeam = teamOfSeason?.bestPlayer || null;
   const playerOfSeason = mvpFromTeam ? {

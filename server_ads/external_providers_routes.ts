@@ -1067,7 +1067,10 @@ export function registerExternalProvidersRoutes(app: Express, ctx: AdServerConte
       return res.status(400).json({ status: false, error: 'Unsupported Flyer webhook event type' });
     }
 
-    if (cfg.apiKey && keyNum !== null && Number.isFinite(keyNum)) {
+    if (cfg.apiKey) {
+      if (keyNum === null || !Number.isFinite(keyNum)) {
+        return res.status(403).json({ status: false, error: 'Missing key_number' });
+      }
       const botMeta = await getFlyeroBotMeta(cfg.apiKey);
       if (botMeta?.key_number !== null && botMeta?.key_number !== undefined && Number(botMeta.key_number) !== keyNum) {
         return res.status(403).json({ status: false, error: 'key_number mismatch' });
@@ -1154,8 +1157,12 @@ export function registerExternalProvidersRoutes(app: Express, ctx: AdServerConte
     if (!['subscribed', 'not_subscribed', 'no_sponsors'].includes(status)) {
       return res.status(400).json({ ok: 0, error: 'Invalid status' });
     }
-    if (sellCode && cfg.sellCode && sellCode !== cfg.sellCode) {
-      return res.status(403).json({ ok: 0, error: 'sell_code mismatch' });
+    if (cfg.sellCode) {
+      const a = crypto.createHash('sha256').update(sellCode).digest();
+      const b = crypto.createHash('sha256').update(cfg.sellCode).digest();
+      if (!sellCode || !crypto.timingSafeEqual(a, b)) {
+        return res.status(403).json({ ok: 0, error: 'sell_code mismatch' });
+      }
     }
     if (subCode && !/^[A-Za-z0-9_-]{1,64}$/.test(subCode)) {
       return res.status(400).json({ ok: 0, error: 'Invalid sub_code' });

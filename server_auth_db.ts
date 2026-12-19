@@ -806,7 +806,7 @@ function emptyDb() {
       aiPromptNoteScope: "all",
       keys: {},
       models: {},
-      adminCode: process.env.ADMIN_CODE || __srvCtx.HARDCODED.adminCode || "ADM99",
+      adminCode: process.env.ADMIN_CODE || __srvCtx.HARDCODED.adminCode || __srvCtx.mkCode(),
       transferWindow: {
         isOpen: true,
         closedAtRound: null,
@@ -1291,19 +1291,28 @@ function canManageClubId(me: any, targetTid: string) {
   return false;
 }
 __srvCtx.app.post("/api/login", (req, res) => {
-  const raw = String(req.body.code || "").trim();
+  if (__srvCtx.isAuthRateLimited?.(req)) {
+    return __srvCtx.fail(res, "Слишком много неудачных попыток входа. Попробуйте через 5 минут.", 429);
+  }
+  const raw = String(req.body?.code || "").trim();
   const c = __srvCtx.codeKey(raw);
   if (!c) return __srvCtx.fail(res, "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043A\u043E\u0434");
   syncSecretsFromDisk();
   __srvCtx.ensureTeamCodes();
+  const eq = __srvCtx.safeCodeEquals || ((a: string, b: string) => Boolean(a && b && a === b));
   let s = null;
-  if (c === __srvCtx.codeKey(process.env.ADMIN_CODE || __srvCtx.HARDCODED.adminCode || __srvCtx.db.settings?.adminCode || __srvCtx.codeReg.admin)) {
+  const adminKey = __srvCtx.codeKey(process.env.ADMIN_CODE || __srvCtx.HARDCODED.adminCode || __srvCtx.db.settings?.adminCode || __srvCtx.codeReg.admin);
+  if (eq(c, adminKey)) {
     s = { role: "admin" };
   } else {
-    const t = __srvCtx.db.teams.find((t2) => t2.code && __srvCtx.codeKey(t2.code) === c);
+    const t = __srvCtx.db.teams.find((t2) => t2.code && eq(__srvCtx.codeKey(t2.code), c));
     if (t) s = { role: "club", teamId: t.id, teamName: t.name, code: t.code };
   }
-  if (!s) return __srvCtx.fail(res, "\u041A\u043E\u0434 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D", 401);
+  if (!s) {
+    __srvCtx.recordAuthFailure?.(req);
+    return __srvCtx.fail(res, "\u041A\u043E\u0434 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D", 401);
+  }
+  __srvCtx.clearAuthFailures?.(req);
   const token = __srvCtx.crypto3.randomBytes(20).toString("hex");
   __srvCtx.db.sessions[token] = { ...s, at: Date.now() };
   if (s.role === "club" && s.teamId) {

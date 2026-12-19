@@ -167,6 +167,37 @@ export function buildExtendedApiAndDataSuites(ctx: any): DiagnosticSuiteDef[] {
             assert.ok(status === 401 || status === 403, `Ожидался 401/403, получен ${status}`);
           },
         },
+        {
+          name: "Защита POST /api/awards/round/ai (401/403 без входа)",
+          run: async (baseUrl: string) => {
+            const { status } = await fetchRaw(baseUrl, "/api/awards/round/ai", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: "{}",
+            });
+            assert.ok(status === 401 || status === 403, `Ожидался 401/403, получен ${status}`);
+          },
+        },
+        {
+          name: "Защита POST /api/awards/month/ai (401/403 без входа)",
+          run: async (baseUrl: string) => {
+            const { status } = await fetchRaw(baseUrl, "/api/awards/month/ai", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: "{}",
+            });
+            assert.ok(status === 401 || status === 403, `Ожидался 401/403, получен ${status}`);
+          },
+        },
+        {
+          name: "HTTP-заголовки безопасности (nosniff, Referrer-Policy, без X-Powered-By)",
+          run: async (baseUrl: string) => {
+            const res = await fetch(`${baseUrl}/api/health`);
+            assert.equal(res.headers.get("x-powered-by"), null, "X-Powered-By не должен отдаваться");
+            assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+            assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+          },
+        },
       ],
     },
     {
