@@ -124,8 +124,9 @@ __srvCtx.app.get("/api/fixtures", (req, res) => {
   if (req.query.team) l = l.filter((f) => f.home === req.query.team || f.away === req.query.team);
   l = l.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const compact = req.query.compact === "1";
+  const includeCommentator = req.query.includeCommentator === "1";
   const motMap = __srvCtx.getMatchOfTheTourMap();
-  res.json(l.map((f) => __srvCtx.pubFx(f, compact, motMap)));
+  res.json(l.map((f) => __srvCtx.pubFx(f, compact, motMap, includeCommentator)));
 });
 
 __srvCtx.app.get("/api/match/:id", async (req, res) => {

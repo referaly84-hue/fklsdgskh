@@ -1196,36 +1196,6 @@ function computeMatchRatings(match, fixture, homeName, awayName) {
     const touches = touchCount[pid] || 0;
     const bigMiss = bigMissCount[pid] || 0;
 
-    let calcRating: number | null = null;
-    if (isLive || effMin > 0 || maxEvMin > 0) {
-      const minRatio = Math.min(1, effMin / Math.max(1, schedMin));
-      const ownScore = side === "away" ? awayScore : homeScore;
-      const oppScore = side === "away" ? homeScore : awayScore;
-      const teamDiff = ownScore - oppScore;
-      let base = isStarterPid ? 6.45 : (effMin >= 20 ? 6.35 : 6.2);
-      if (isGkPos) {
-        base += sv * 0.38;
-        base += cs * 0.55;
-        base -= oppScore * (sv >= 4 ? 0.12 : 0.25);
-        base += Math.min(0.25, touches * 0.03);
-      } else if (pos === "ЦЗ" || pos === "ЛЗ" || pos === "ПЗ" || pos === "ОП") {
-        base += g * 1.05 + a * 0.72 + tk * 0.22;
-        if (oppScore === 0 && minRatio >= 0.65) base += 0.38;
-        else base -= oppScore * 0.14;
-        base += Math.min(0.35, sh * 0.07 + xg * 0.35 + touches * 0.04);
-      } else {
-        base += g * 1.02 + a * 0.72;
-        base += Math.min(0.55, sh * 0.09 + xg * 0.55);
-        base += tk * 0.15 + Math.min(0.38, touches * 0.045);
-      }
-      base += __srvCtx.clamp(teamDiff * 0.14, -0.35, 0.35);
-      base += minRatio * 0.2;
-      base -= bigMiss * 0.28 + og * 0.85 + yc * 0.22 + rc * 1.25;
-      if (g >= 2) base += 0.25;
-      if (g + a >= 3) base += 0.2;
-      calcRating = +__srvCtx.clamp(base, 4.0, 9.9).toFixed(1);
-    }
-
     ratings.push({
       playerId: pid,
       id: pid,
@@ -1236,8 +1206,8 @@ function computeMatchRatings(match, fixture, homeName, awayName) {
       teamId: tid,
       side,
       min: Math.round(effMin),
-      rating: calcRating,
-      source: calcRating != null ? (isLive ? "live" : "stats") : "unavailable",
+      rating: null,
+      source: "unavailable",
       goals: g,
       assists: a,
       saves: sv,
@@ -1292,8 +1262,8 @@ function mergeMatchRatingsResult(baseRatings: any[], res: any) {
     }
     return {
       ...base,
-      rating: base.rating ?? null,
-      source: base.rating != null ? "stats" : "unavailable"
+      rating: null,
+      source: "unavailable"
     };
   });
 
@@ -1350,7 +1320,7 @@ async function computeMatchRatingsWithAI(match, fixture, homeName, awayName, opt
     }
   }
   if (opts?.skipLLM || !__srvCtx.hasLLM()) {
-    return { ratings: baseRatings, source: baseRatings.some((r: any) => r.rating != null) ? "stats" : "unavailable", aiMotmId: null, aiMotmInterview: null };
+    return { ratings: baseRatings, source: "unavailable", aiMotmId: null, aiMotmInterview: null };
   }
   const ctx = match?.ctx || {};
   const events = Array.isArray(match?.events) ? match.events : [];
@@ -1447,10 +1417,10 @@ ${playerLines.join("\n")}`;
     );
     return mergeMatchRatingsResult(baseRatings, res);
   } catch (e: any) {
-    console.error("ИИ-оценки матча не получены (оставлены расчётные оценки по событиям):", e?.message || e);
+    console.error("ИИ-оценки матча не получены:", e?.message || e);
     return {
       ratings: baseRatings,
-      source: baseRatings.some((r: any) => r.rating != null) ? "stats" : "unavailable",
+      source: "unavailable",
       aiMotmId: null,
       aiMotmInterview: null,
       aiError: String(e?.message || e)

@@ -518,7 +518,7 @@ function getMatchOfTheTourInfo(f: any, preloadedMap?: Map<string, { winnerId: st
   };
 }
 
-var pubFx = (f, compact = false, motMap?: Map<string, { winnerId: string | null; reasonById: Map<string, string> }>) => {
+var pubFx = (f, compact = false, motMap?: Map<string, { winnerId: string | null; reasonById: Map<string, string> }>, includeCommentator = false) => {
   const isFinal = __srvCtx.isFinalMatch(f);
   let stadium = f.stadium;
   let city = f.city;
@@ -639,6 +639,11 @@ var pubFx = (f, compact = false, motMap?: Map<string, { winnerId: string | null;
     if (neutralField) out.neutralField = true;
     if (f.weather) out.weather = f.weather;
     if (f.weatherShort) out.weatherShort = f.weatherShort;
+    if (includeCommentator) {
+      out.commentator = pubCommentatorBooth(
+        resolveMatchCommentatorBooth(f, __srvCtx.buildCommentatorHintsForFixture(f, isFinal))
+      );
+    }
     return out;
   }
 

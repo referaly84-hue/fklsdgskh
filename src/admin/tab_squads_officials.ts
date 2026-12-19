@@ -1642,7 +1642,7 @@ export async function renderAdminSquadsOfficialsTab(rt: AdminTabRuntime): Promis
   else if (__cliCtx.AT === 'commentators') {
     const [cData, fxAll] = await Promise.all([
       __cliCtx.api('/commentators'),
-      __cliCtx.api('/fixtures').catch(() => [])
+      __cliCtx.api('/fixtures?compact=1&includeCommentator=1').catch(() => [])
     ]);
     if (__cliCtx.AT !== 'commentators' || !isAlive()) return;
     const list = Array.isArray(cData?.commentators) ? cData.commentators : [];

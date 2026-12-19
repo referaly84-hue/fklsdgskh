@@ -491,7 +491,7 @@ export interface ServerContext {
   getTeamPowerScore: (tOrId: any, compId?: string) => number;
   pubTeam: (t: any, includePortrait?: boolean) => any;
   pubPlayer: (p: any, refComp?: any, includePortrait?: boolean) => any;
-  pubFx: (f: any) => any;
+  pubFx: (f: any, compact?: boolean, motMap?: Map<string, any>, includeCommentator?: boolean) => any;
   player: (id?: string) => PlayerRecord | undefined;
   rosterOf: (tid: string) => PlayerRecord[];
   squadOf: (tid: string) => PlayerRecord[];
