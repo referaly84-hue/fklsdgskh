@@ -518,7 +518,7 @@ function getMatchOfTheTourInfo(f: any, preloadedMap?: Map<string, { winnerId: st
   };
 }
 
-var pubFx = (f, compact = false, motMap?: Map<string, { winnerId: string | null; reasonById: Map<string, string> }>, includeCommentator = false) => {
+var pubFx = (f, compact = false, motMap?: Map<string, { winnerId: string | null; reasonById: Map<string, string> }>, includeCommentator = false, opts?: { withWeather?: boolean }) => {
   const isFinal = __srvCtx.isFinalMatch(f);
   let stadium = f.stadium;
   let city = f.city;
@@ -637,7 +637,7 @@ var pubFx = (f, compact = false, motMap?: Map<string, { winnerId: string | null;
     if (f.manualReferees) out.manualReferees = true;
     if (resolvedStRec?.capacity) out.stadiumCapacity = resolvedStRec.capacity;
     if (neutralField) out.neutralField = true;
-    if (f.weather) out.weather = f.weather;
+    if (f.weather && (f.status === "live" || opts?.withWeather)) out.weather = f.weather;
     if (f.weatherShort) out.weatherShort = f.weatherShort;
     if (includeCommentator) {
       out.commentator = pubCommentatorBooth(

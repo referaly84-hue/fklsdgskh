@@ -3747,7 +3747,7 @@ async function pgClub(app: any) {
               <div style="background:#f8fafc;border:2px solid #e2e8f0;border-radius:10px;padding:16px;transition:border-color .2s">
                 <div class="row sp" style="flex-wrap:wrap;gap:10px;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:12px">
                   <div style="display:flex;align-items:center;gap:12px">
-                    ${o.buyerLogo ? `<img src="${o.buyerLogo}" style="width:42px;height:42px;border-radius:6px;background:#fff;padding:2px;box-shadow:0 1px 3px rgba(0,0,0,0.1)"/>` : ''}
+                    ${o.buyerLogo ? `<img src="${o.buyerLogo}" alt="${__cliCtx.e(o.buyerClub || '')}" style="width:42px;height:42px;border-radius:6px;background:#fff;padding:2px;box-shadow:0 1px 3px rgba(0,0,0,0.1)"/>` : ''}
                     <div>
                       <div style="font-weight:800;font-size:16px;color:#0f172a">
                         ${__cliCtx.e(o.buyerClub)} ${o.buyerFlag || ''}

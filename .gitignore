@@ -10,4 +10,5 @@ secrets.json
 data/secrets.json
 data/db.json
 data/db.json.tmp
+club_codes.json
 server.js

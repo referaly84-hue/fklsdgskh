@@ -1214,10 +1214,10 @@ window.openMatchScheduleModal = async function(fixtureOrId: any, onSaved: any) {
             ${__cliCtx.e(__cliCtx.compName(f.comp))} · ${__cliCtx.e(f.label || 'Матч')}
           </div>
           <h3 style="margin:2px 0 0;font-size:17px;display:flex;align-items:center;gap:8px">
-            ${homeLogo ? `<img src="${homeLogo}" style="width:20px;height:20px;object-fit:contain"/>` : ''}
+            ${homeLogo ? `<img src="${homeLogo}" alt="" style="width:20px;height:20px;object-fit:contain"/>` : ''}
             <span>${__cliCtx.e(f.homeName || teamName(f.home))}</span>
             <span style="color:var(--muted)">—</span>
-            ${awayLogo ? `<img src="${awayLogo}" style="width:20px;height:20px;object-fit:contain"/>` : ''}
+            ${awayLogo ? `<img src="${awayLogo}" alt="" style="width:20px;height:20px;object-fit:contain"/>` : ''}
             <span>${__cliCtx.e(f.awayName || teamName(f.away))}</span>
           </h3>
         </div>
@@ -1562,10 +1562,10 @@ window.openTechDefeatModal = async function(fixtureOrId: any, onDone: any) {
         <div>
           <div class="small muted" style="font-weight:700;text-transform:uppercase">${__cliCtx.e(__cliCtx.compName(f.comp))} · ${__cliCtx.e(f.label || 'Матч')}</div>
           <h3 style="margin:3px 0 0;font-size:17px;display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-            ${hLogo ? `<img src="${hLogo}" style="width:20px;height:20px;object-fit:contain"/>` : ''}
+            ${hLogo ? `<img src="${hLogo}" alt="" style="width:20px;height:20px;object-fit:contain"/>` : ''}
             <span>${__cliCtx.e(hName)}</span>
             <span class="muted">—</span>
-            ${aLogo ? `<img src="${aLogo}" style="width:20px;height:20px;object-fit:contain"/>` : ''}
+            ${aLogo ? `<img src="${aLogo}" alt="" style="width:20px;height:20px;object-fit:contain"/>` : ''}
             <span>${__cliCtx.e(aName)}</span>
           </h3>
         </div>
@@ -2194,10 +2194,10 @@ window.openMatchRefereeModal = async function(fixtureOrId: any, onSaved: any) {
             ${__cliCtx.e(__cliCtx.compName(f.comp))} · ${__cliCtx.e(f.label || 'Матч')}
           </div>
           <h3 style="margin:2px 0 0;font-size:17px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            ${homeLogo ? `<img src="${homeLogo}" style="width:20px;height:20px;object-fit:contain"/>` : ''}
+            ${homeLogo ? `<img src="${homeLogo}" alt="" style="width:20px;height:20px;object-fit:contain"/>` : ''}
             <span>${__cliCtx.e(f.homeName || teamName(f.home))}</span>
             <span style="color:var(--muted)">—</span>
-            ${awayLogo ? `<img src="${awayLogo}" style="width:20px;height:20px;object-fit:contain"/>` : ''}
+            ${awayLogo ? `<img src="${awayLogo}" alt="" style="width:20px;height:20px;object-fit:contain"/>` : ''}
             <span>${__cliCtx.e(f.awayName || teamName(f.away))}</span>
           </h3>
         </div>

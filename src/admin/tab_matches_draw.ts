@@ -3,7 +3,7 @@ import type { AdminTabRuntime } from './admin_shared.ts';
 export async function renderAdminMatchesDrawTab(rt: AdminTabRuntime): Promise<void> {
   const { __cliCtx, ov, T, ab, re, renderSeq, isAlive } = rt;
   if (__cliCtx.AT === 'matches') {
-    const all = await __cliCtx.api(`/fixtures?comp=${__cliCtx.AF.comp}`);
+    const all = await __cliCtx.api(`/fixtures?comp=${__cliCtx.AF.comp}&compact=1`);
     if (renderSeq !== __cliCtx.ADMIN_RENDER_SEQ || !ab.isConnected) return;
     const labels = [...new Set(all.map((f: any) => f.label))];
     if (!__cliCtx.AF.round || !labels.includes(__cliCtx.AF.round)) __cliCtx.AF.round = (all.find((f: any) => f.status !== 'done') || all[all.length - 1] || {}).label || '';
@@ -266,10 +266,10 @@ export async function renderAdminMatchesDrawTab(rt: AdminTabRuntime): Promise<vo
                     <span>🏆</span><span>Суперкубок России нового сезона (${__cliCtx.e(data.nextSeason)}):</span>
                   </div>
                   <div style="font-size:14.5px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;margin:6px 0">
-                    <img src="${__cliCtx.e(data.supercup.homeLogo || '')}" style="width:24px;height:24px;object-fit:contain" onerror="this.style.display='none'">
+                    <img src="${__cliCtx.e(data.supercup.homeLogo || '')}" alt="" style="width:24px;height:24px;object-fit:contain" onerror="this.style.display='none'">
                     <span>${__cliCtx.e(data.supercup.homeName || '')}</span>
                     <span style="color:#64748b;font-weight:400;margin:0 4px">против</span>
-                    <img src="${__cliCtx.e(data.supercup.awayLogo || '')}" style="width:24px;height:24px;object-fit:contain" onerror="this.style.display='none'">
+                    <img src="${__cliCtx.e(data.supercup.awayLogo || '')}" alt="" style="width:24px;height:24px;object-fit:contain" onerror="this.style.display='none'">
                     <span>${__cliCtx.e(data.supercup.awayName || '')}</span>
                   </div>
                   <div style="font-size:12px;color:#a16207;line-height:1.4">${__cliCtx.e(data.supercup.reason || '')}</div>
@@ -629,7 +629,7 @@ export async function renderAdminMatchesDrawTab(rt: AdminTabRuntime): Promise<vo
   else if (__cliCtx.AT === 'internal') {
     const it = await __cliCtx.api('/admin/internal-tournament');
     if (renderSeq !== __cliCtx.ADMIN_RENDER_SEQ || !ab.isConnected) return;
-    const logo = (u: any) => u ? `<img class="t-logo" src="${u}"/>` : '';
+    const logo = (u: any) => u ? `<img class="t-logo" src="${u}" alt=""/>` : '';
     ab.innerHTML = `<div class="panel"><h3>Внутренний турнир внутри РПЛ · ${__cliCtx.e(it.season)}</h3>
       <p class="muted small">Негласный турнир: в таблицы идут только очные матчи РПЛ между клубами одной группы. Отдельные матчи играть не нужно — результаты берутся из обычного календаря РПЛ. Очки: победа 3, ничья 1.</p></div>` +
       it.groups.map((g: any) => `<div class="panel"><h3>Группа «${__cliCtx.e(g.name)}» <span class="muted small">· сыграно ${g.played} из ${g.total}</span></h3>
@@ -649,7 +649,7 @@ export async function renderAdminMatchesDrawTab(rt: AdminTabRuntime): Promise<vo
     <table><thead><tr><th class="l">Пара</th><th class="l">Название</th><th class="l">Заметка</th><th></th></tr></thead><tbody>${d.map((x: any) => `<tr>
       <td class="l">
         <div class="t-cell">
-          ${x.aLogo ? `<img class="t-logo" src="${x.aLogo}"/>` : ''} ${__cliCtx.e(x.aName)} — ${x.bLogo ? `<img class="t-logo" src="${x.bLogo}"/>` : ''} ${__cliCtx.e(x.bName)}
+          ${x.aLogo ? `<img class="t-logo" src="${x.aLogo}" alt=""/>` : ''} ${__cliCtx.e(x.aName)} — ${x.bLogo ? `<img class="t-logo" src="${x.bLogo}" alt=""/>` : ''} ${__cliCtx.e(x.bName)}
         </div>
       </td>
       <td class="l"><b>${__cliCtx.e(x.name)}</b> ${x.principled ? '<span class="tag" style="background:#ede9fe;color:#5b21b6;border-color:#c4b5fd">не дерби</span>' : '<span class="tag derby">дерби</span>'}</td>

@@ -122,11 +122,21 @@ __srvCtx.app.get("/api/fixtures", (req, res) => {
     l = l.filter((f) => compSet.has(f.comp) || (incTeam && (f.home === incTeam || f.away === incTeam)));
   }
   if (req.query.team) l = l.filter((f) => f.home === req.query.team || f.away === req.query.team);
+  if (req.query.status) {
+    const stSet = new Set(String(req.query.status).split(",").map((s) => s.trim()).filter(Boolean));
+    if (stSet.size) l = l.filter((f) => stSet.has(f.status));
+  }
+  if (req.query.round !== undefined && req.query.round !== "") {
+    const rq = String(req.query.round).trim();
+    l = l.filter((f) => String(f.round ?? "") === rq || __srvCtx.roundLabel(f) === rq);
+  }
   l = l.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const compact = req.query.compact === "1";
+  const wantFull = req.query.full === "1";
+  const compact = !wantFull;
   const includeCommentator = req.query.includeCommentator === "1";
+  const withWeather = req.query.withWeather === "1";
   const motMap = __srvCtx.getMatchOfTheTourMap();
-  res.json(l.map((f) => __srvCtx.pubFx(f, compact, motMap, includeCommentator)));
+  res.json(l.map((f) => __srvCtx.pubFx(f, compact, motMap, includeCommentator, { withWeather })));
 });
 
 __srvCtx.app.get("/api/match/:id", async (req, res) => {

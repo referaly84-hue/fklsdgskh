@@ -3683,209 +3683,82 @@ boot();
   openAdminTab: (tab: any) => { __cliCtx.AT = tab; if (location.hash === '#/admin') { const app = $('#app'); if (app) __cliCtx.pgAdmin(app); } else { location.hash = '#/admin'; } },
   getClubTid: () => __cliCtx.CLUB_TID
 };
+const _lazyModCache = new Map<string, Promise<any>>();
+function loadLazyModule<T = any>(
+  key: string,
+  loader: () => Promise<any>,
+  getter: () => T | undefined,
+  errMsg: string
+): Promise<T> {
+  const existing = getter();
+  if (existing) return Promise.resolve(existing);
+  const cached = _lazyModCache.get(key);
+  if (cached) return cached;
+  const p = loader()
+    .then(() => {
+      const mod = getter();
+      if (!mod) throw new Error(errMsg);
+      return mod;
+    })
+    .catch((err) => {
+      _lazyModCache.delete(key);
+      throw err;
+    });
+  _lazyModCache.set(key, p);
+  return p;
+}
 function ensureExt() {
   if (window.__RPL_EXT__) return Promise.resolve(window.__RPL_EXT__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_EXT__) return resolve(window.__RPL_EXT__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль прогнозов и рекламы не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('ext', () => import('./ads_predictions_client.ts'), () => window.__RPL_EXT__, 'Модуль прогнозов и рекламы не загрузился');
 }
 function ensureLogistics() {
-  if (window.__RPL_LOGISTICS__) return Promise.resolve(window.__RPL_LOGISTICS__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_LOGISTICS__) return resolve(window.__RPL_LOGISTICS__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль выездной логистики не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('logistics', () => import('./away_logistics_client.ts'), () => window.__RPL_LOGISTICS__, 'Модуль выездной логистики не загрузился');
 }
 function ensureCamps() {
-  if (window.__RPL_CAMPS__) return Promise.resolve(window.__RPL_CAMPS__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_CAMPS__) return resolve(window.__RPL_CAMPS__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль сборов и турниров не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('camps', () => import('./camps_tournaments_client.ts'), () => window.__RPL_CAMPS__, 'Модуль сборов и турниров не загрузился');
 }
 function ensureFines() {
-  if (window.__RPL_FINES__) return Promise.resolve(window.__RPL_FINES__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_FINES__) return resolve(window.__RPL_FINES__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль КДК и Фэйр-плэй не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('fines', () => import('./fines_fairplay_client.ts'), () => window.__RPL_FINES__, 'Модуль КДК и Фэйр-плэй не загрузился');
 }
 function ensureBonuses() {
-  if (window.__RPL_BONUSES__) return Promise.resolve(window.__RPL_BONUSES__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_BONUSES__) return resolve(window.__RPL_BONUSES__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль премиальных не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('bonuses', () => import('./match_bonuses_client.ts'), () => window.__RPL_BONUSES__, 'Модуль премиальных не загрузился');
 }
 function ensureMorale() {
-  if (window.__RPL_MORALE__) return Promise.resolve(window.__RPL_MORALE__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_MORALE__) return resolve(window.__RPL_MORALE__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль настроения игроков не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('morale', () => import('./player_morale_client.ts'), () => window.__RPL_MORALE__, 'Модуль настроения игроков не загрузился');
 }
 function ensureBank() {
-  if (window.__RPL_BANK__) return Promise.resolve(window.__RPL_BANK__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_BANK__) return resolve(window.__RPL_BANK__);
-      if (Date.now() - started > 10000) return reject(new Error('Банковский модуль не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('bank', () => import('./club_bank_client.ts'), () => window.__RPL_BANK__, 'Банковский модуль не загрузился');
 }
 function ensureChannels() {
-  if (window.__RPL_CHANNELS__) return Promise.resolve(window.__RPL_CHANNELS__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_CHANNELS__) return resolve(window.__RPL_CHANNELS__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль каналов не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('channels', () => import('./channels_admin_client.ts'), () => window.__RPL_CHANNELS__, 'Модуль каналов не загрузился');
 }
 function ensureMatchTv() {
-  if (window.__RPL_MATCHTV__) return Promise.resolve(window.__RPL_MATCHTV__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_MATCHTV__) return resolve(window.__RPL_MATCHTV__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль телепрограммы ТВ не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('matchtv', () => import('./matchtv_show_client.ts'), () => window.__RPL_MATCHTV__, 'Модуль телепрограммы ТВ не загрузился');
 }
 function ensureStadiums() {
-  if (window.__RPL_STADIUMS__) return Promise.resolve(window.__RPL_STADIUMS__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_STADIUMS__) return resolve(window.__RPL_STADIUMS__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль стадионов не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('stadiums', () => import('./stadiums_client.ts'), () => window.__RPL_STADIUMS__, 'Модуль стадионов не загрузился');
 }
 function ensureStadiumAct() {
-  if (window.__RPL_STADIUM_ACT__) return Promise.resolve(window.__RPL_STADIUM_ACT__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_STADIUM_ACT__) return resolve(window.__RPL_STADIUM_ACT__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль стадионных активностей не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('stadiumAct', () => import('./stadium_activities_client.ts'), () => window.__RPL_STADIUM_ACT__, 'Модуль стадионных активностей не загрузился');
 }
 function ensureAdvStats() {
-  if (window.__RPL_ADV_STATS__) return Promise.resolve(window.__RPL_ADV_STATS__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_ADV_STATS__) return resolve(window.__RPL_ADV_STATS__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль расширенной статистики не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('advStats', () => import('./advanced_stats_client.ts'), () => window.__RPL_ADV_STATS__, 'Модуль расширенной статистики не загрузился');
 }
 function ensureAnalytics() {
-  if (window.__RPL_ANALYTICS__) return Promise.resolve(window.__RPL_ANALYTICS__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_ANALYTICS__) return resolve(window.__RPL_ANALYTICS__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль статистики и итогов года не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('analytics', () => import('./analytics_wrapped_client.ts'), () => window.__RPL_ANALYTICS__, 'Модуль статистики и итогов года не загрузился');
 }
 function ensureBoardGoals() {
-  if (window.__RPL_BOARD_GOALS__) return Promise.resolve(window.__RPL_BOARD_GOALS__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_BOARD_GOALS__) return resolve(window.__RPL_BOARD_GOALS__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль целей Совета директоров не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('boardGoals', () => import('./board_goals_client.ts'), () => window.__RPL_BOARD_GOALS__, 'Модуль целей Совета директоров не загрузился');
 }
 function ensureFanAwards() {
-  if (window.__RPL_FAN_AWARDS__) return Promise.resolve(window.__RPL_FAN_AWARDS__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_FAN_AWARDS__) return resolve(window.__RPL_FAN_AWARDS__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль зрительских симпатий не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('fanAwards', () => import('./fan_awards_client.ts'), () => window.__RPL_FAN_AWARDS__, 'Модуль зрительских симпатий не загрузился');
 }
 function ensureStability() {
   if (window.__RPL_STABILITY__) return Promise.resolve(window.__RPL_STABILITY__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_STABILITY__) return resolve(window.__RPL_STABILITY__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль стабильности не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('stability', () => import('./stability_client.ts'), () => window.__RPL_STABILITY__, 'Модуль стабильности не загрузился');
 }
 function ensureGuide() {
-  if (window.__RPL_GUIDE__) return Promise.resolve(window.__RPL_GUIDE__);
-  return new Promise((resolve: any, reject: any) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.__RPL_GUIDE__) return resolve(window.__RPL_GUIDE__);
-      if (Date.now() - started > 10000) return reject(new Error('Модуль инструкции не загрузился'));
-      setTimeout(check, 20);
-    };
-    check();
-  });
+  return loadLazyModule('guide', () => import('./guide_client.ts'), () => window.__RPL_GUIDE__, 'Модуль инструкции не загрузился');
 }
 document.addEventListener('click', (ev: any) => {
   const btn = (ev.target as any) && (ev.target as any).closest ? ev.target.closest('[data-open-stadium]') : null;
