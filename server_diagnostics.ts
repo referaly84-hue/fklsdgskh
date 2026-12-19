@@ -6,33 +6,17 @@ import {
   classifyTxCategory,
   type ClubBankContext,
 } from "./server_club_bank.ts";
+import { buildSocialAndAlertSuites } from "./server_diagnostics/social_and_alerts.ts";
+import { buildEngineAndRegressionSuites } from "./server_diagnostics/engine_and_regression.ts";
+import type {
+  DiagnosticCheckResult,
+  DiagnosticSuiteDef,
+  DiagnosticSuiteResult,
+} from "./server_diagnostics/types.ts";
 
-export interface DiagnosticCheckResult {
-  name: string;
-  ok: boolean;
-  durationMs: number;
-  detail?: string;
-}
+export type { DiagnosticCheckResult, DiagnosticSuiteResult };
 
-export interface DiagnosticSuiteResult {
-  id: string;
-  title: string;
-  description: string;
-  passed: number;
-  failed: number;
-  durationMs: number;
-  checks: DiagnosticCheckResult[];
-}
-
-interface SuiteDef {
-  id: string;
-  title: string;
-  description: string;
-  checks: Array<{
-    name: string;
-    run: (baseUrl: string) => void | Promise<void>;
-  }>;
-}
+type SuiteDef = DiagnosticSuiteDef;
 
 async function fetchJson(baseUrl: string, path: string, init?: RequestInit) {
   const controller = new AbortController();
@@ -367,6 +351,61 @@ function buildSuites(ctx: any): SuiteDef[] {
       ],
     },
     {
+      id: "ai_honesty",
+      title: "Честность оценок и составов ИИ",
+      description: "Отсутствие формульных оценок матча при недоступном ИИ и ожидание ИИ-состава у клубов без владельца.",
+      checks: [
+        {
+          name: "computeMatchRatings возвращает rating: null и unavailable без AI-оценок",
+          run: () => {
+            const sampleMatch = {
+              stats: {
+                players: {
+                  p_a: { pid: "p_a", n: "Игрок А", t: "t_home", pos: "ЦФ", g: 2, a: 0, sv: 0, tk: 1, yc: 0, rc: 0, min: 90, started: true },
+                  p_b: { pid: "p_b", n: "Игрок Б", t: "t_away", pos: "ВР", g: 0, a: 0, sv: 4, tk: 0, yc: 0, rc: 0, min: 90, started: true },
+                },
+                teams: { home: { g: 2 }, away: { g: 0 } },
+              },
+            };
+            const sampleFixture = { id: "fx_diag_ratings", home: "t_home", away: "t_away", hg: 2, ag: 0 };
+            const rows = ctx.computeMatchRatings(sampleMatch, sampleFixture, "Хозяева", "Гости");
+            assert.equal(rows.length, 2);
+            for (const r of rows) {
+              assert.equal(r.rating, null);
+              assert.equal(r.source, "unavailable");
+            }
+          },
+        },
+        {
+          name: "computeMatchRatingsWithAI не придумывает формульные оценки при skipLLM",
+          run: async () => {
+            const sampleMatch = {
+              stats: {
+                players: {
+                  p_a: { pid: "p_a", n: "Игрок А", t: "t_home", pos: "ЦФ", g: 1, a: 1, sv: 0, tk: 0, yc: 0, rc: 0, min: 90, started: true },
+                },
+                teams: { home: { g: 1 }, away: { g: 0 } },
+              },
+            };
+            const sampleFixture = { id: "fx_diag_ai_ratings", home: "t_home", away: "t_away", hg: 1, ag: 0 };
+            const res = await ctx.computeMatchRatingsWithAI(sampleMatch, sampleFixture, "Хозяева", "Гости", { skipLLM: true });
+            assert.equal(res.source, "unavailable");
+            assert.equal(res.ratings[0]?.rating, null);
+          },
+        },
+        {
+          name: "getLineup возвращает pendingAiLineup для бот-клуба без сохранённого состава",
+          run: () => {
+            const fx = { id: "__diag_fx_pending_ai__", home: "__nonexistent_bot_club__", away: "__nonexistent_bot_club_2__", comp: "rpl" };
+            const lineup = ctx.getLineup(fx, fx.home, "h");
+            assert.equal(lineup.pendingAiLineup, true);
+            assert.equal(lineup.aiGenerated, false);
+            assert.deepEqual(lineup.starters, []);
+          },
+        },
+      ],
+    },
+    {
       id: "api_public",
       title: "Публичные API (дымовой тест)",
       description: "Проверка, что основные GET-эндпоинты возвращают 200 и валидный JSON без сбоев сервера.",
@@ -396,6 +435,20 @@ function buildSuites(ctx: any): SuiteDef[] {
             assert.ok(json.state && typeof json.state === "object", "Нет поля state");
             assert.ok(Array.isArray(json.fixtures), "Нет массива fixtures");
             assert.ok(Array.isArray(json.teams) && json.teams.length > 0, "Нет массива teams");
+          },
+        },
+        {
+          name: "GET /api/table/rpl возвращает отсортированную таблицу",
+          run: async (baseUrl: string) => {
+            const { status, json } = await fetchJson(baseUrl, "/api/table/rpl");
+            assert.equal(status, 200);
+            assert.ok(Array.isArray(json) && json.length >= 2, "Таблица РПЛ должна содержать команды");
+            for (let i = 1; i < json.length; i++) {
+              assert.ok(
+                json[i - 1].pts >= json[i].pts,
+                `Нарушена сортировка по очкам на позиции ${i}: ${json[i - 1].pts} < ${json[i].pts}`
+              );
+            }
           },
         },
         {
@@ -443,10 +496,28 @@ function buildSuites(ctx: any): SuiteDef[] {
             assert.ok(status === 401 || status === 403, `Ожидался 401/403, получен ${status}`);
           },
         })),
+        {
+          name: "Фоновые воркеры и таймеры Матч ТВ не стартуют в NODE_ENV=test",
+          run: () => {
+            assert.equal(typeof ctx.shouldStartWorkers, "function", "Отсутствует ctx.shouldStartWorkers");
+            const prevNodeEnv = process.env.NODE_ENV;
+            try {
+              process.env.NODE_ENV = "test";
+              assert.equal(ctx.shouldStartWorkers(), false, "В test-режиме фоновые воркеры не должны запускаться");
+            } finally {
+              if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+              else process.env.NODE_ENV = prevNodeEnv;
+            }
+          },
+        },
       ],
     },
+    ...buildSocialAndAlertSuites(),
+    ...buildEngineAndRegressionSuites(),
   ];
 }
+
+let activeRunQueue: Promise<void> = Promise.resolve();
 
 export function registerDiagnosticsRoutes(app: Express, ctx: any) {
   app.get("/api/admin/diagnostics/suites", ctx.admin, (_req: Request, res: Response) => {
@@ -472,56 +543,69 @@ export function registerDiagnosticsRoutes(app: Express, ctx: any) {
 
     const port = req.socket?.localPort || Number(process.env.PORT || 3000);
     const baseUrl = `http://127.0.0.1:${port}`;
-    const startedAll = Date.now();
-    const results: DiagnosticSuiteResult[] = [];
-    let totalPassed = 0;
-    let totalFailed = 0;
 
-    for (const suite of selected) {
-      const suiteStart = Date.now();
-      const checks: DiagnosticCheckResult[] = [];
-      let passed = 0;
-      let failed = 0;
+    // Сериализуем параллельные запуски, чтобы заглушки globalThis.fetch не пересекались.
+    let releaseLock!: () => void;
+    const prevLock = activeRunQueue;
+    activeRunQueue = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    await prevLock;
 
-      for (const ch of suite.checks) {
-        const chStart = Date.now();
-        try {
-          await ch.run(baseUrl);
-          passed++;
-          totalPassed++;
-          checks.push({ name: ch.name, ok: true, durationMs: Date.now() - chStart });
-        } catch (err: any) {
-          failed++;
-          totalFailed++;
-          checks.push({
-            name: ch.name,
-            ok: false,
-            durationMs: Date.now() - chStart,
-            detail: String(err?.message || err || "Ошибка проверки"),
-          });
+    try {
+      const startedAll = Date.now();
+      const results: DiagnosticSuiteResult[] = [];
+      let totalPassed = 0;
+      let totalFailed = 0;
+
+      for (const suite of selected) {
+        const suiteStart = Date.now();
+        const checks: DiagnosticCheckResult[] = [];
+        let passed = 0;
+        let failed = 0;
+
+        for (const ch of suite.checks) {
+          const chStart = Date.now();
+          try {
+            await ch.run(baseUrl);
+            passed++;
+            totalPassed++;
+            checks.push({ name: ch.name, ok: true, durationMs: Date.now() - chStart });
+          } catch (err: any) {
+            failed++;
+            totalFailed++;
+            checks.push({
+              name: ch.name,
+              ok: false,
+              durationMs: Date.now() - chStart,
+              detail: String(err?.message || err || "Ошибка проверки"),
+            });
+          }
         }
+
+        results.push({
+          id: suite.id,
+          title: suite.title,
+          description: suite.description,
+          passed,
+          failed,
+          durationMs: Date.now() - suiteStart,
+          checks,
+        });
       }
 
-      results.push({
-        id: suite.id,
-        title: suite.title,
-        description: suite.description,
-        passed,
-        failed,
-        durationMs: Date.now() - suiteStart,
-        checks,
+      res.json({
+        ok: totalFailed === 0,
+        suite: requested,
+        ranAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAll,
+        total: totalPassed + totalFailed,
+        passed: totalPassed,
+        failed: totalFailed,
+        suites: results,
       });
+    } finally {
+      releaseLock();
     }
-
-    res.json({
-      ok: totalFailed === 0,
-      suite: requested,
-      ranAt: new Date().toISOString(),
-      durationMs: Date.now() - startedAll,
-      total: totalPassed + totalFailed,
-      passed: totalPassed,
-      failed: totalFailed,
-      suites: results,
-    });
   });
 }

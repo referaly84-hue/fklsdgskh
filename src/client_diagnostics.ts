@@ -58,7 +58,7 @@ export async function renderAdminDiagnosticsTab(
         ${rep.failed > 0 ? `<label class="small row" style="gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="diag_only_failed" ${lastOnlyFailed ? 'checked' : ''} style="width:auto;margin:0"> Показать только ошибки</label>` : ''}
       </div>
     ` : `
-      <div class="small muted" style="margin-top:10px">Проверки безопасны для боевой базы: они не изменяют реальные данные (расчёты бюджета идут на временном объекте в памяти).</div>
+      <div class="small muted" style="margin-top:10px">Все проверки полностью безопасны для боевой базы: юнит-, регрессионные, движковые и Telegram-тесты выполняются на изолированных объектах в памяти без записи в БД и без реальных запросов во внешние API.</div>
     `;
 
     const suiteResultsById: Record<string, any> = {};
@@ -118,7 +118,7 @@ export async function renderAdminDiagnosticsTab(
         <div class="row sp" style="gap:10px;flex-wrap:wrap;align-items:center">
           <div>
             <h2 style="margin:0;font-size:18px">🧪 Автотесты и диагностика</h2>
-            <div class="small muted" style="margin-top:2px">Всего проверок: <b>${totalChecks}</b> в ${suitesMeta.length} наборах (логика + дымовой тест API)</div>
+            <div class="small muted" style="margin-top:2px">Всего проверок: <b>${totalChecks}</b> в ${suitesMeta.length} наборах (логика, движок матчей, драма, безопасность, Telegram и дымовой тест API)</div>
           </div>
           <div class="row" style="gap:8px;flex-wrap:wrap">
             <button type="button" class="btn" id="diag_run_all" ${runningSuite ? 'disabled' : ''}>
