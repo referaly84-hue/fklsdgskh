@@ -1338,7 +1338,8 @@ function renderSectionLeagues(): string {
   `;
 }
 
-function renderSectionFaq(e: (s: any) => string, openIds: Set<string>): string {
+function renderSectionFaq(e: (s: any) => string, openIds: Set<string>, appVer: string): string {
+  const vTag = 'v' + String(appVer || '1.0.1').replace(/^v/i, '');
   return `
     <div class="guide-section-stack">
       <div class="panel">
@@ -1348,11 +1349,11 @@ function renderSectionFaq(e: (s: any) => string, openIds: Set<string>): string {
         <div class="g-cache-tip-card">
           <div class="g-cache-tip-copy">
             <b>Лайфхак №1 · Если в Telegram залипла старая версия</b>
-            <span>В правом нижнем углу экрана еле заметно указана версия (<code>v1.0.1</code>). Нажмите на неё <b>дважды подряд</b> (двойной тап) — кэш очистится сам и интерфейс обновится.</span>
+            <span>В правом нижнем углу экрана еле заметно указана версия (<code>${e(vTag)}</code>). Нажмите на неё <b>дважды подряд</b> (двойной тап) — кэш очистится сам и интерфейс обновится.</span>
           </div>
           <div class="g-cache-mock" aria-hidden="true">
             <div class="g-cache-mock-screen">Экран приложения</div>
-            <div class="g-cache-mock-tag">v1.0.1 👆×2</div>
+            <div class="g-cache-mock-tag">${e(vTag)} 👆×2</div>
           </div>
         </div>
 
@@ -1435,7 +1436,7 @@ function renderGuidePage(app: HTMLElement, helpers: GuideHelpers, rawSection?: s
             : activeSection === 'leagues'
               ? renderSectionLeagues()
               : activeSection === 'faq'
-                ? renderSectionFaq(e, openFaq)
+                ? renderSectionFaq(e, openFaq, String(S.st?.version || '1.0.1'))
                 : renderSectionStart(helpers, checks, demoTMode);
 
     app.innerHTML = `

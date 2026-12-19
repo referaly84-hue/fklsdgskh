@@ -251,7 +251,7 @@ const __srvCtx: ServerContext = serverCtx;
 serverCtx.shouldStartWorkers = shouldStartBackgroundWorkers;
 Object.defineProperties(serverCtx, {
   ADSGRAM_BLOCKS: { enumerable: true, configurable: true, get: () => ADSGRAM_BLOCKS },
-  APP_VERSION: { enumerable: true, configurable: true, get: () => APP_VERSION },
+  APP_VERSION: { enumerable: true, configurable: true, get: () => getAppVersion() },
   COMMENTATORS: { enumerable: true, configurable: true, get: () => COMMENTATORS },
   DATA_DIR: { enumerable: true, configurable: true, get: () => DATA_DIR },
   DB_FILE: { enumerable: true, configurable: true, get: () => DB_FILE },
@@ -396,7 +396,7 @@ const GEMINI_PRESET_MODELS = [
   "gemini-3.1-flash-lite"
 ];
 
-const APP_VERSION = (() => {
+const BASE_APP_VERSION = (() => {
   try {
     const pkgPath = path3.resolve(path3.dirname(fileURLToPath(import.meta.url)), "package.json");
     const pkg = JSON.parse(fs3.readFileSync(pkgPath, "utf8"));
@@ -405,6 +405,11 @@ const APP_VERSION = (() => {
     return "1.0.1";
   }
 })();
+
+function getAppVersion(): string {
+  const custom = String(db?.settings?.appVersion || "").trim().replace(/^v/i, "");
+  return custom || BASE_APP_VERSION;
+}
 
 let stabilityCtrl: ReturnType<typeof createStabilityController> | null = null;
 
@@ -1816,7 +1821,7 @@ stabilityCtrl = createStabilityController({
   buildTelegramRecipientsList: __srvCtx.buildTelegramRecipientsList,
   readSecretsFile: __srvCtx.readSecretsFile,
   saveSecretsFile: __srvCtx.saveSecretsFile,
-  getAppVersion: () => APP_VERSION,
+  getAppVersion: () => getAppVersion(),
   getSiteUrl: () => String(db?.settings?.siteUrl || process.env.APP_URL || "").trim().replace(/\/+$/, ""),
   reclaimStaleMatches: (now?: number) => __srvCtx.reclaimStaleMatches?.(now) ?? 0,
 });

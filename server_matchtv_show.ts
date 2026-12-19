@@ -619,15 +619,15 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
   const BASE_MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
   function resolvePosterArtworkInfo(themeId?: string, slotType?: MatchTvProgramId): { publicUrl: string; fileName: string } {
-    let fileName = "poster_night_derby_1796060063361.jpg";
+    let fileName = "poster_night_derby_1796060063361.webp";
     if (slotType === "night_forecast") {
-      fileName = "poster_studio_azure_1796060063270.jpg";
+      fileName = "poster_studio_azure_1796060063270.webp";
     } else if (slotType === "daytime" || themeId === "fnl_cup_grit") {
-      fileName = "poster_daytime_golden_1796060064270.jpg";
+      fileName = "poster_daytime_golden_1796060064270.webp";
     } else if (themeId === "crown_race") {
-      fileName = "poster_emerald_crown_1796060063410.jpg";
+      fileName = "poster_emerald_crown_1796060063410.webp";
     } else if (themeId === "moments_var" || themeId === "scorers_spotlight") {
-      fileName = "poster_studio_azure_1796060063270.jpg";
+      fileName = "poster_studio_azure_1796060063270.webp";
     }
     return {
       publicUrl: `/src/assets/images/${fileName}`,
@@ -650,7 +650,7 @@ export function createMatchTvController(ctx: MatchTvShowContext) {
         if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
           const buf = fs.readFileSync(fp);
           if (buf.length > 0) {
-            const uri = `data:image/jpeg;base64,${buf.toString("base64")}`;
+            const uri = `data:image/webp;base64,${buf.toString("base64")}`;
             backdropDataUriCache.set(info.fileName, uri);
             return uri;
           }

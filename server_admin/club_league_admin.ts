@@ -406,6 +406,8 @@ __srvCtx.app.get("/api/admin/overview", __srvCtx.admin, async (req, res) => {
       pgError: __srvCtx.pgLastError,
       secretsStatus: __srvCtx.getSecretsStatus(),
       appBaseUrl: String(__srvCtx.db.settings.siteUrl || process.env.APP_URL || "").trim().replace(/\/+$/, ""),
+      appVersion: String(__srvCtx.db.settings.appVersion || "").trim(),
+      activeAppVersion: __srvCtx.APP_VERSION,
       adminCode: process.env.ADMIN_CODE || __srvCtx.HARDCODED.adminCode || __srvCtx.db.settings.adminCode,
       systemPrompt: __srvCtx.db.settings.systemPrompt || __srvCtx.SYS_DEFAULT,
       aiPromptNote: String(__srvCtx.db.settings.aiPromptNote || ""),
@@ -1168,6 +1170,10 @@ __srvCtx.app.post("/api/admin/settings", __srvCtx.admin, async (req, res) => {
   if (!s.models) s.models = {};
   const secUpdates: Record<string, any> = {};
   for (const k of ["season", "siteUrl"]) if (typeof b[k] === "string") s[k] = b[k].trim();
+  if (typeof b.appVersion === "string") {
+    const cleanVer = b.appVersion.trim().replace(/^v/i, "").replace(/[^0-9A-Za-z._+-]/g, "").slice(0, 32);
+    s.appVersion = cleanVer;
+  }
   if (typeof b.tgChat === "string") {
     secUpdates.tgChat = __srvCtx.normalizeTgChat(b.tgChat);
     __srvCtx.tgCooldownUntil = 0;
@@ -1326,7 +1332,8 @@ __srvCtx.app.post("/api/admin/settings", __srvCtx.admin, async (req, res) => {
     hasMgramApiKey: !!__srvCtx.resolveMgramApiKey(),
     mgramKeyMasked: __srvCtx.maskSecretKey(__srvCtx.resolveMgramApiKey()),
     mgramEnabled: __srvCtx.db.settings.mgramEnabled !== false,
-    campsTabEnabled: !!__srvCtx.db.settings.campsTabEnabled
+    campsTabEnabled: !!__srvCtx.db.settings.campsTabEnabled,
+    appVersion: __srvCtx.APP_VERSION
   });
 });
 __srvCtx.app.post("/api/admin/season", __srvCtx.admin, async (req, res) => {
