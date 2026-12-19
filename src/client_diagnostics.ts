@@ -118,7 +118,7 @@ export async function renderAdminDiagnosticsTab(
         <div class="row sp" style="gap:10px;flex-wrap:wrap;align-items:center">
           <div>
             <h2 style="margin:0;font-size:18px">🧪 Автотесты и диагностика</h2>
-            <div class="small muted" style="margin-top:2px">Всего проверок: <b>${totalChecks}</b> в ${suitesMeta.length} наборах (логика, движок матчей, драма, безопасность, Telegram и дымовой тест API)</div>
+            <div class="small muted" style="margin-top:2px">Всего проверок: <b>${totalChecks}</b> в ${suitesMeta.length} наборах (логика, движок, драма, КДК, мораль, трансляция, безопасность, БД, RBAC и дымовые тесты API)</div>
           </div>
           <div class="row" style="gap:8px;flex-wrap:wrap">
             <button type="button" class="btn" id="diag_run_all" ${runningSuite ? 'disabled' : ''}>

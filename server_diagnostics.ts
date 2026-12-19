@@ -8,6 +8,8 @@ import {
 } from "./server_club_bank.ts";
 import { buildSocialAndAlertSuites } from "./server_diagnostics/social_and_alerts.ts";
 import { buildEngineAndRegressionSuites } from "./server_diagnostics/engine_and_regression.ts";
+import { buildExtendedModuleSuites } from "./server_diagnostics/extended_modules.ts";
+import { buildExtendedApiAndDataSuites } from "./server_diagnostics/extended_api_and_data.ts";
 import type {
   DiagnosticCheckResult,
   DiagnosticSuiteDef,
@@ -514,6 +516,8 @@ function buildSuites(ctx: any): SuiteDef[] {
     },
     ...buildSocialAndAlertSuites(),
     ...buildEngineAndRegressionSuites(),
+    ...buildExtendedModuleSuites(ctx),
+    ...buildExtendedApiAndDataSuites(ctx),
   ];
 }
 
